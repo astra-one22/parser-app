@@ -1,29 +1,45 @@
 const express = require('express');
 const router = express.Router();
-const usersDB = {}; // здесь можно подключить MongoDB/PostgreSQL
+const usersDB = {}; // TODO: заменить на MongoDB/PostgreSQL
 const { safeParse } = require('../services/parserService');
 
-// Подписка через Telegram/Stripe
 router.post('/subscribe', (req, res) => {
-    const { userId } = req.body;
-    const now = new Date();
-    const end = new Date(now.setMonth(now.getMonth() + 1));
-    usersDB[userId] = { subscriptionEnd: end };
-    res.json({ success: true, expires: end });
+  const { userId } = req.body || {};
+
+  if (!userId || typeof userId !== 'string') {
+    return res.status(400).json({ error: 'userId is required' });
+  }
+
+  const now = new Date();
+  const end = new Date(now);
+  end.setMonth(end.getMonth() + 1);
+
+  usersDB[userId] = { subscriptionEnd: end };
+  return res.json({ success: true, expires: end.toISOString() });
 });
 
-// Парсинг с проверкой подписки
 router.post('/parse', async (req, res) => {
-    const { userId, url } = req.body;
-    const user = usersDB[userId];
-    if (!user || user.subscriptionEnd < new Date()) return res.status(403).json({ error: 'No active subscription' });
+  const { userId, url } = req.body || {};
 
-    try {
-        const data = await safeParse(url);
-        res.json({ success: true, data });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
+  if (!userId || typeof userId !== 'string') {
+    return res.status(400).json({ error: 'userId is required' });
+  }
+
+  if (!url || typeof url !== 'string') {
+    return res.status(400).json({ error: 'url is required' });
+  }
+
+  const user = usersDB[userId];
+  if (!user || user.subscriptionEnd < new Date()) {
+    return res.status(403).json({ error: 'No active subscription' });
+  }
+
+  try {
+    const data = await safeParse(url);
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 module.exports = router;
